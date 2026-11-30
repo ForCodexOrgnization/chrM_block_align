@@ -336,7 +336,8 @@ def main():
         if a.enable_control_region:
             cr_selected,cr_qc=build_cr_regions(
                 rank,fa,cr_longest,cr_dloop,cr_annot,cr_mitos,
-                allow_unmatched=not a.cr_require_orih)
+                allow_unmatched=not a.cr_require_orih,
+                max_region_bp=a.cr_max_bp)
         audit_dir=outroot/"annotation_qc"/rank;audit_dir.mkdir(parents=True,exist_ok=True)
         if a.enable_control_region:
             base.write_tsv(audit_dir/"control_region_candidates.tsv",cr_qc,
