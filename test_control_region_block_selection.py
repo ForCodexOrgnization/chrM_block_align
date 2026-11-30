@@ -38,7 +38,7 @@ def main():
     assert choice[0]=="longest_gene_free" and choice[4]=="no_orih_prediction",choice
 
     # Oversized longest must fall back rather than cause downstream omission.
-    choice,_=choose_region(gap,dloop,cr,{420,430},L,max_region_bp=150)
+    choice,_=choose_region(gap,dloop,cr,{420,430},L,max_region_bp=200)
     assert choice[0]=="genbank_dloop",choice
 
     # GenBank CR1 and CR2 are not concatenated.
