@@ -275,6 +275,11 @@ def main():
     p.add_argument("--approaches",nargs="+",choices=["gene_only","pad50","pad100"],
                    default=["gene_only","pad50","pad100"])
     p.add_argument("--resume-incomplete",action="store_true",help="Reuse validated existing MAFFT caches in an incomplete rank; never overwrite completed stitched output")
+    p.add_argument("--enable-control-region",action="store_true",help="Add independent human-anchored CR block to padded stitching")
+    p.add_argument("--longest-tsv",default="longest_all_gene_desert_qc/longest_gene_free_interval_by_species.tsv")
+    p.add_argument("--misc",default="data/genbank_misc_ftr.csv")
+    p.add_argument("--cr-max-bp",type=int,default=5000)
+    p.add_argument("--cr-require-orih",action="store_true",help="Reject all candidate regions lacking complete MITOS2 OriH containment, if predicted")
     p.add_argument("--threads",type=int,default=4)
     p.add_argument("--mafft",default="mafft")
     p.add_argument("--max-flank-bp",type=int,default=2500)
@@ -286,6 +291,14 @@ def main():
             "block_results_genbank_trnascan_v1","block_results_genbank_mitos_v1",
             "block_results_genbank_trnascan_mitos_fallback_v1")}:
         p.error("Do not use existing output folders")
+    if a.enable_control_region and "gene_only" in a.approaches:
+        p.error("Dedicated CR block currently supports pad50/pad100 only")
+    if a.enable_control_region and a.cr_max_bp <= 0:
+        p.error("--cr-max-bp must be positive")
+    if a.enable_control_region:
+        from control_region_block_selection import load_inputs, build_cr_regions
+        cr_longest,cr_dloop,cr_annot,cr_mitos,cr_invalid=load_inputs(
+            a.longest_tsv,a.genbank_annotations,a.misc,a.mitos2_summary)
     aliases=load_aliases(a.gene_aliases)
     human=list(base.fasta(a.human_fasta))[0][1]
     reference_features=load_human_genbank(a.human_genbank,human,base.Feature,base.EXPECTED)
@@ -319,7 +332,15 @@ def main():
         fa=Path(a.fasta_dir)/(rank+"_chrm.faa")
         if not fa.exists():raise FileNotFoundError(fa)
         selected,audit,ambiguous=build_feature_sets(rank,fa,gb,trnas,mitos)
+        cr_selected=None
+        if a.enable_control_region:
+            cr_selected,cr_qc=build_cr_regions(
+                rank,fa,cr_longest,cr_dloop,cr_annot,cr_mitos,
+                allow_unmatched=not a.cr_require_orih)
         audit_dir=outroot/"annotation_qc"/rank;audit_dir.mkdir(parents=True,exist_ok=True)
+        if a.enable_control_region:
+            base.write_tsv(audit_dir/"control_region_candidates.tsv",cr_qc,
+                           list(cr_qc[0]) if cr_qc else ["rank","species"])
         base.write_tsv(audit_dir/"annotation_source_audit.tsv",audit,
                        ["rank","species","gene","source","status","accession","row"])
         base.write_tsv(audit_dir/"ambiguous_gene_annotations.tsv",ambiguous,
@@ -361,7 +382,8 @@ def main():
                  threads=a.threads,mafft=a.mafft,
                  max_flank_sequences=300,max_flank_bp=a.max_flank_bp,
                  flank_batch_size=a.flank_batch_size,keep_intermediate=True,
-                 padding=50 if approach=="pad50" else 100)
+                 padding=50 if approach=="pad50" else 100,
+                 cr_regions=cr_selected,cr_max_bp=a.cr_max_bp)
             if approach=="gene_only":
                 base.run(rank,fa,proxy_paths,empty,args)
             else:
