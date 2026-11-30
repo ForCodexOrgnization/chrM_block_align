@@ -60,13 +60,14 @@ def normalize_region(region, length):
     return None
 
 
-def choose_region(gap, dloop, cr, ori, genome_length, allow_unmatched=True):
+def choose_region(gap, dloop, cr, ori, genome_length, allow_unmatched=True,
+                  max_region_bp=5000):
     """Return (choice, audit) without merging separate CR annotations."""
     candidates = []
     if gap and str(gap.get("candidate_defined")) == "1":
         interval = circular_interval(gap["gap_start_1based"],
                                      gap["gap_end_1based"], genome_length)
-        if interval is not None:
+        if interval is not None and interval_bp(interval,genome_length)<=max_region_bp:
             candidates.append(("longest_gene_free", interval, "", "longest"))
     for method, regions in (("genbank_dloop", dloop), ("genbank_cr", cr)):
         accessions = {r.get("acc","") for r in regions if r.get("acc")}
@@ -74,7 +75,7 @@ def choose_region(gap, dloop, cr, ori, genome_length, allow_unmatched=True):
             continue
         for r in regions:
             interval = normalize_region(r, genome_length)
-            if interval is not None:
+            if interval is not None and interval_bp(interval,genome_length)<=max_region_bp:
                 candidates.append((method, interval, r.get("acc",""), r.get("vocabulary_tier","")))
     unique = []
     visited = set()
@@ -111,7 +112,7 @@ def choose_region(gap, dloop, cr, ori, genome_length, allow_unmatched=True):
 
 
 def build_cr_regions(rank, fasta_path, longest, dloop_by_species, cr_by_species,
-                     mitos_gffs, allow_unmatched=True):
+                     mitos_gffs, allow_unmatched=True, max_region_bp=5000):
     """Build choice map by exact species+length and one-row-per-species QC."""
     chosen = {}
     qc = []
@@ -145,7 +146,7 @@ def build_cr_regions(rank, fasta_path, longest, dloop_by_species, cr_by_species,
             gap = None
         select, audit = choose_region(
             gap, dloop_by_species.get(species,[]), cr_by_species.get(species,[]),
-            ori,length,allow_unmatched)
+            ori,length,allow_unmatched,max_region_bp=max_region_bp)
         if select:
             method, interval, accession, tier, support = select
             chosen[species] = interval
