@@ -75,6 +75,53 @@ def run(rank,fa,gffs,trnas,args):
                 calls[k]=v
             proposed[pos].append((0 if core else 1,dist,idx,g,"gene" if core else "padding",calls))
         blocks.append((g,len(records),len(coords)))
+    # Optional dedicated CR block. Default behavior is unchanged when absent.
+    # Human canonical CR (NC_012920): 16024..16569, 1..576 (1122 bp).
+    cr_regions=getattr(args,"cr_regions",None)
+    crqc=[]
+    if cr_regions is not None:
+        cr_begin=16024-1
+        cr_end=L+576
+        cr_coords=[i%L+1 for i in range(cr_begin,cr_end)]
+        cr_records=[("homosapiens",circular(human,cr_begin,cr_end))]
+        max_cr_bp=getattr(args,"cr_max_bp",5000)
+        for k in keys:
+            if k=="homosapiens":continue
+            region=cr_regions.get(k)
+            if region is None:
+                crqc.append((k,"no_candidate",0))
+                continue
+            a,b=region
+            genome=samples[k][1]
+            n=len(genome)
+            if not (1<=a<=n and 1<=b<=n):
+                crqc.append((k,"invalid_interval",0))
+                continue
+            size=b-a+1 if b>=a else n-a+1+b
+            if size>max_cr_bp:
+                crqc.append((k,"exceeds_max_cr_bp",size))
+                continue
+            raw=circular(genome,a-1,a-1+size)
+            cr_records.append((k,raw))
+            crqc.append((k,"aligned",size))
+        cr_aligned=align(cr_records,msadir,"control_region_pad0",
+                         args.threads,args.mafft,incremental=True,
+                         batch_size=args.flank_batch_size)
+        if cr_aligned["homosapiens"].replace("-","")!=cr_records[0][1]:
+            raise ValueError("Human control-region block mismatch")
+        iterator=iter(cr_coords)
+        for col,base_nt in enumerate(cr_aligned["homosapiens"]):
+            if base_nt=="-":
+                continue
+            pos=next(iterator)
+            calls={k:cr_aligned[k][col] if k in cr_aligned else "-"
+                   for k in keys}
+            # Genuine human CR positions have no human CDS/tRNA/rRNA core;
+            # CR outranks neighbouring gene padding and generic IGR.
+            proposed[pos].append((0,0,-1,"CONTROL_REGION","control_region",calls))
+        if next(iterator,None) is not None:
+            raise ValueError("Control region did not cover all human coordinates")
+        blocks.append(("CONTROL_REGION",len(cr_records),len(cr_coords)))
     igrqc=[]
     for idx,g in enumerate(order):
         prev=order[idx-1];a=genes[prev];b=genes[g]
@@ -82,6 +129,9 @@ def run(rank,fa,gffs,trnas,args):
         if end<=start:continue
         coords=[i%L+1 for i in range(start,end)]
         control=(prev,g)==("TRNP","TRNF")
+        if control and cr_regions is not None:
+            # The dedicated CR block owns the canonical TRNP..TRNF gap.
+            continue
         if not control and all(p in proposed for p in coords):continue
         records=[]
         for k in keys:
@@ -135,9 +185,13 @@ def run(rank,fa,gffs,trnas,args):
     write_tsv(out/"flank_context_qc.tsv",flankqc,["gene","species","left_supported","right_supported"])
     write_tsv(out/"padded_block_summary.tsv",blocks,["gene","n_sequences","human_block_bp"])
     write_tsv(out/"intergenic_qc.tsv",igrqc,["left_gene","right_gene","n_sequences","human_gap_bp","control_region"])
+    if cr_regions is not None:
+        write_tsv(out/"control_region_alignment_qc.tsv",crqc,
+                  ["organism_key","status","extracted_bp"])
     write_tsv(out/"skipped_species.tsv",skipped,["species","reason"])
     (out/"run_summary.json").write_text(json.dumps({"rank":rank,"padding":args.padding,
-         "n_species":len(keys),"reference_length":L,"n_overlap_candidates":len(conflicts)},indent=2)+"\n")
+         "n_species":len(keys),"reference_length":L,"n_overlap_candidates":len(conflicts),
+         "dedicated_control_region":cr_regions is not None},indent=2)+"\n")
 
 def main():
     p=argparse.ArgumentParser()
