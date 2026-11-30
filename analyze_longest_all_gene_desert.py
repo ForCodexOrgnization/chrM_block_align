@@ -89,6 +89,10 @@ def genbank_genes(path):
         for r in csv.DictReader(f):
             k=norm(r.get("Organism") or r.get("organism") or r.get("species") or "")
             if not k:continue
+            # The split-v3 GenBank CSV also contains D-loop annotations;
+            # never count those as occupied genes in the gene-free survey.
+            if (r.get("class") or "").strip().casefold() == "d-loop":
+                continue
             label=" ".join(str(r.get(x) or "") for x in ("Gene","G_Symbol","G_locus_tag","alt_name","alt_Product"))
             typ=str(r.get("feature") or r.get("Feature") or r.get("type") or "").casefold().strip()
             if NON_GENE.search(label) or (typ and typ not in TYPES):continue
