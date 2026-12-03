@@ -156,26 +156,82 @@ def align(records,folder,name,threads,mafft,incremental=False,batch_size=100):
     if incremental and len(records)>batch_size:
         LOG.info("Starting incremental MAFFT %s: %d sequences, batch_size=%d, expected_add_batches=%d",
                  name,len(records),batch_size,(len(records)-batch_size+batch_size-1)//batch_size)
-        # Start from the human/reference record plus a manageable seed subset.
-        seed=records[:batch_size]
-        base=folder/(name+".step0.aln.fa")
-        seed_in=folder/(name+".seed.fa")
-        save_fasta(seed_in,seed)
-        mafft_call([mafft,"--retree","2","--maxiterate","0","--thread",str(threads),str(seed_in)],base)
-        for batch_idx,start in enumerate(range(batch_size,len(records),batch_size),1):
-            LOG.info("MAFFT %s: batch %d, adding records %d..%d of %d",
-                     name,batch_idx,start+1,min(start+batch_size,len(records)),len(records))
-            adding=folder/(name+f".add{batch_idx}.fa")
-            nxt=folder/(name+f".step{batch_idx}.aln.fa")
+        # A completed step file is a resumable checkpoint.  Validate the exact
+        # expected prefix of inputs before trusting any prior MAFFT output.
+        # An interrupted MAFFT call can leave an empty/partial next-step file.
+        def valid_checkpoint(path, n_records):
+            if not path.is_file() or path.stat().st_size == 0:
+                return False
+            n = 0
+            previous = set()
+            msa_length = None
+            required = dict(records[:n_records])
+            for sample, aligned_seq in fasta(path):
+                if sample in previous or sample not in required:
+                    return False
+                previous.add(sample)
+                if aligned_seq.replace("-", "") != required[sample]:
+                    return False
+                if msa_length is None:
+                    msa_length = len(aligned_seq)
+                elif len(aligned_seq) != msa_length:
+                    return False
+                n += 1
+                if n > n_records:
+                    return False
+            return n == n_records and len(previous) == n_records
+
+        import re as _re
+        candidates = []
+        max_step = (len(records)-1)//batch_size
+        for file in folder.glob(name+".step*.aln.fa"):
+            match = _re.fullmatch(_re.escape(name)+r"\\.step(\\d+)\\.aln\\.fa",file.name)
+            if match:
+                step = int(match.group(1))
+                if 0 <= step <= max_step:
+                    candidates.append((step,file))
+        base = None
+        resume_step = -1
+        for step, file in sorted(candidates, reverse=True):
+            n_prefix = min(batch_size*(step+1),len(records))
+            LOG.info("Checking MAFFT checkpoint %s (%d records)",file,n_prefix)
+            if valid_checkpoint(file,n_prefix):
+                base, resume_step = file, step
+                LOG.info("Resuming %s from validated MAFFT step %d of %d",
+                         name,step,max_step)
+                break
+            LOG.warning("Ignoring invalid/incomplete MAFFT checkpoint: %s",file)
+        seed_in = folder/(name+".seed.fa")
+        if base is None:
+            seed = records[:batch_size]
+            base = folder/(name+".step0.aln.fa")
+            save_fasta(seed_in,seed)
+            mafft_call([mafft,"--retree","2","--maxiterate","0",
+                        "--thread",str(threads),str(seed_in)],base)
+            if not valid_checkpoint(base,len(seed)):
+                raise ValueError("Invalid seed alignment checkpoint: "+str(base))
+            resume_step = 0
+        for batch_idx in range(resume_step+1,max_step+1):
+            start = batch_idx*batch_size
+            LOG.info("MAFFT %s: batch %d/%d, adding records %d..%d of %d",
+                     name,batch_idx,max_step,start+1,
+                     min(start+batch_size,len(records)),len(records))
+            adding = folder/(name+f".add{batch_idx}.fa")
+            nxt = folder/(name+f".step{batch_idx}.aln.fa")
             save_fasta(adding,records[start:start+batch_size])
-            mafft_call([mafft,"--add",str(adding),"--thread",str(threads),str(base)],nxt)
-            LOG.info("MAFFT %s: completed batch %d",name,batch_idx)
+            mafft_call([mafft,"--add",str(adding),"--thread",
+                        str(threads),str(base)],nxt)
+            # Never discard a good checkpoint unless its successor is validated.
+            if not valid_checkpoint(nxt,min((batch_idx+1)*batch_size,len(records))):
+                raise ValueError("Invalid MAFFT batch checkpoint: "+str(nxt))
+            LOG.info("MAFFT %s: completed and validated batch %d/%d",
+                     name,batch_idx,max_step)
             base.unlink()
             adding.unlink()
             base=nxt
-        LOG.info("MAFFT %s: all batches completed; committing validated destination %s",name,dest)
+        LOG.info("MAFFT %s: all batches completed; committing %s",name,dest)
         base.replace(dest)
-        seed_in.unlink()
+        seed_in.unlink(missing_ok=True)
     else:
         mafft_call([mafft,"--retree","2","--maxiterate","0","--thread",str(threads),str(src)],dest)
     rows=dict(fasta(dest))
