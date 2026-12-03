@@ -154,6 +154,8 @@ def align(records,folder,name,threads,mafft,incremental=False,batch_size=100):
         if result.returncode:
             raise RuntimeError("MAFFT failed for "+name+": "+result.stderr[-1500:])
     if incremental and len(records)>batch_size:
+        LOG.info("Starting incremental MAFFT %s: %d sequences, batch_size=%d, expected_add_batches=%d",
+                 name,len(records),batch_size,(len(records)-batch_size+batch_size-1)//batch_size)
         # Start from the human/reference record plus a manageable seed subset.
         seed=records[:batch_size]
         base=folder/(name+".step0.aln.fa")
@@ -161,13 +163,17 @@ def align(records,folder,name,threads,mafft,incremental=False,batch_size=100):
         save_fasta(seed_in,seed)
         mafft_call([mafft,"--retree","2","--maxiterate","0","--thread",str(threads),str(seed_in)],base)
         for batch_idx,start in enumerate(range(batch_size,len(records),batch_size),1):
+            LOG.info("MAFFT %s: batch %d, adding records %d..%d of %d",
+                     name,batch_idx,start+1,min(start+batch_size,len(records)),len(records))
             adding=folder/(name+f".add{batch_idx}.fa")
             nxt=folder/(name+f".step{batch_idx}.aln.fa")
             save_fasta(adding,records[start:start+batch_size])
             mafft_call([mafft,"--add",str(adding),"--thread",str(threads),str(base)],nxt)
+            LOG.info("MAFFT %s: completed batch %d",name,batch_idx)
             base.unlink()
             adding.unlink()
             base=nxt
+        LOG.info("MAFFT %s: all batches completed; committing validated destination %s",name,dest)
         base.replace(dest)
         seed_in.unlink()
     else:
