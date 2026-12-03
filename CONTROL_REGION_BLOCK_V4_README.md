@@ -134,3 +134,19 @@ Important outputs:
 This new output is intended for method development and QC; do **not**
 replace downstream v3 CI/AUROC artifacts with v4 scores without explicitly
 switching source paths, validating alignments, and reviewing controls.
+
+## Automatic Kingdom continuation across 24-hour day-partition limits
+
+For a long **Kingdom-only** CR alignment, use the pre-submitted bounded chain rather than submitting a single job. Each worker is given 23h45m and the next worker has a SLURM `afterany` dependency, so **even when a worker is killed by walltime**, the following worker starts automatically. The `chrM_block_align.align()` incremental MAFFT helper checks and resumes from the newest **validated** `control_region_pad0.stepN.aln.fa` checkpoint. A 0-byte / incomplete next-step file is rejected. Earlier validated batches are not recomputed.
+
+```bash
+cd /vast/palmer/scratch/lake_nicole/lt692/chrM_block_align
+git pull origin main
+mkdir -p logs
+bash -n submit_kingdom_cr_continuation_chain.sh
+bash submit_kingdom_cr_continuation_chain.sh 3
+```
+
+**Important:** Do not run this chain at the same time as another Kingdom CR worker writing to the same folder. The number `3` means three separate day-partition jobs, **not** an unlimited resubmission loop. If stitched and conservation outputs are already present, the queued followers exit successfully without repeating the alignment. Check `squeue -u "$USER"` and `logs/cr_pad100_v4_*.out` for status.
+
+Checkpoint validation of a very large multi-GB MAFFT MSA can take time and file I/O. A worker interrupted *during* a batch will need to repeat that batch from the last validated checkpoint, not the entire alignment. If a single batch cannot complete within a day limit, this strategy alone will not solve the problem; use longer partition or adjust MAFFT batching.
