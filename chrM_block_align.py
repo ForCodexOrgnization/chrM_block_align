@@ -185,7 +185,7 @@ def align(records,folder,name,threads,mafft,incremental=False,batch_size=100):
         candidates = []
         max_step = (len(records)-1)//batch_size
         for file in folder.glob(name+".step*.aln.fa"):
-            match = _re.fullmatch(_re.escape(name)+r"\\.step(\\d+)\\.aln\\.fa",file.name)
+            match = _re.fullmatch(_re.escape(name)+r"\.step(\d+)\.aln\.fa",file.name)
             if match:
                 step = int(match.group(1))
                 if 0 <= step <= max_step:
