@@ -4,7 +4,7 @@
 # Existing completed MSAs and validated incremental checkpoints are reused.
 set -euo pipefail
 cd "$(dirname "$0")"
-JOBS="\${1:-3}"
+JOBS="${1:-3}"
 if ! [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || (( JOBS > 10 )); then
   echo "Provide a number of jobs from 1 to 10" >&2
   exit 2
@@ -20,8 +20,8 @@ for ((i=1; i<=JOBS; i++)); do
   if [[ -n "$prev" ]]; then
     options+=("--dependency=afterany:$prev")
   fi
-  jobid=$(sbatch "\${options[@]}" run_control_region_pad100_v4.slurm)
-  jobid="\${jobid%%;*}"
+  jobid=$(sbatch "${options[@]}" run_control_region_pad100_v4.slurm)
+  jobid="${jobid%%;*}"
   if ! [[ "$jobid" =~ ^[0-9]+$ ]]; then
     echo "Unexpected sbatch response: $jobid" >&2
     exit 3
