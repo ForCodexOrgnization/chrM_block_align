@@ -10,7 +10,9 @@
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR}"
 module load MAFFT/7.526-GCC-13.3.0-with-extensions
-PYTHON="${PYTHON:-$(command -v python3)}"
+PYTHON="${PYTHON:-/home/lt692/project_pi_njl27/shared/mt_calling_inputs/required_software/hail-conda/bin/python}"
+test -x "${PYTHON}" || { echo "Python environment is missing: ${PYTHON}" >&2; exit 2; }
+"${PYTHON}" -c "from Bio import SeqIO; import Bio; print(\"Biopython:\", Bio.__version__)"
 RANKS=(kingdom phylum subphylum superclass class superorder order suborder infraorder parvorder)
 RANK="${RANKS[${SLURM_ARRAY_TASK_ID}]}"
 OUT="block_results_genbank_trnascan_mitos_fallback_cr_bouchet_filtered_v1"
