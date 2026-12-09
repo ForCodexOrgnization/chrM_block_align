@@ -276,6 +276,7 @@ def main():
                    default=["gene_only","pad50","pad100"])
     p.add_argument("--resume-incomplete",action="store_true",help="Reuse validated existing MAFFT caches in an incomplete rank; never overwrite completed stitched output")
     p.add_argument("--enable-control-region",action="store_true",help="Add independent human-anchored CR block to padded stitching")
+    p.add_argument("--cr-one-shot",action="store_true",help="Align all control-region species in one MAFFT call, not incremental batches")
     p.add_argument("--longest-tsv",default="longest_all_gene_desert_qc/longest_gene_free_interval_by_species.tsv")
     p.add_argument("--misc",default="data/genbank_misc_ftr.csv")
     p.add_argument("--cr-max-bp",type=int,default=5000)
@@ -384,7 +385,7 @@ def main():
                  max_flank_sequences=300,max_flank_bp=a.max_flank_bp,
                  flank_batch_size=a.flank_batch_size,keep_intermediate=True,
                  padding=50 if approach=="pad50" else 100,
-                 cr_regions=cr_selected,cr_max_bp=a.cr_max_bp)
+                 cr_regions=cr_selected,cr_max_bp=a.cr_max_bp,cr_one_shot=a.cr_one_shot)
             if approach=="gene_only":
                 base.run(rank,fa,proxy_paths,empty,args)
             else:
