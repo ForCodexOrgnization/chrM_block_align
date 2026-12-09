@@ -43,11 +43,10 @@ sbatch --array=4 run_bouchet_filtered_cr_one_shot.slurm
 # sbatch --array=0 run_bouchet_filtered_cr_one_shot.slurm
 ```
 
-The single MAFFT command for the CR uses `--retree 2 --maxiterate 0
---threadit 0 --thread 8` and **all retained CR sequences at once**.
+The single MAFFT command for CR uses `mafft --auto --thread 8 --threadit 0 input.fa` and **all retained CR sequences at once**.
 No `--add` or 100-sequence batches are used for CR.
 Gene alignments are also one-shot (as before), while non-CR intergenic
-blocks preserve their existing incremental behavior where applicable.
+blocks preserve their existing incremental behavior where applicable. Incremental additions use `--auto --thread N --threadit 0 --add batch.fa existing.aln.fa`.
 
 The final pipeline validates and stitches the 16,569 human-reference
 positions and then runs `calculate_conservation.py`.
@@ -56,8 +55,7 @@ positions and then runs `calculate_conservation.py`.
 - `--threadit 0` disables iterative-refinement threading; it does
   **not** by itself turn off all MAFFT multithreading. `--thread 8`
   sets overall requested parallel threads.
-- With `--maxiterate 0`, this is a non-iterative progressive alignment,
-  **not** simultaneous global optimization of all 13,746 sequences.
+- `--auto` selects an alignment algorithm automatically; this is **not** a guarantee of globally optimal alignment. The selected algorithm may differ from the earlier `--retree 2 --maxiterate 0` settings, so compare runtime and results before interpreting scores.
 - One-shot CR has **no per-batch checkpoints**; a timeout/OOM requires
   restarting that CR alignment. First benchmark time and RSS on a
   reduced input if kingdom resource requirements are unknown.
