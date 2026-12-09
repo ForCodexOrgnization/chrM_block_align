@@ -81,8 +81,8 @@ def main():
     source, dest = Path(args.input_dir), Path(args.output_dir)
     if dest.resolve() == source.resolve():
         p.error("Output FASTA directory must differ from input")
-    if dest.exists() and any(dest.iterdir()):
-        p.error("Filtered FASTA output directory already contains files; avoid mixing different runs")
+    if dest.exists():
+        p.error("Filtered FASTA output directory already exists; use a new output path to avoid mixed runs")
     staged = {}
     report = []
     for rank in RANKS:
