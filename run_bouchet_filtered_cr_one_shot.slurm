@@ -15,7 +15,7 @@ test -x "${PYTHON}" || { echo "Python environment is missing: ${PYTHON}" >&2; ex
 "${PYTHON}" -c "from Bio import SeqIO; import Bio; print(\"Biopython:\", Bio.__version__)"
 RANKS=(kingdom phylum subphylum superclass class superorder order suborder infraorder parvorder)
 RANK="${RANKS[${SLURM_ARRAY_TASK_ID}]}"
-OUT="block_results_genbank_trnascan_mitos_fallback_cr_bouchet_filtered_v1"
+OUT="${OUT:-block_results_genbank_trnascan_mitos_fallback_cr_bouchet_filtered_v1}"
 RDIR="${OUT}/pad100/${RANK}"
 LONGEST="longest_all_gene_desert_split_v3_qc/longest_gene_free_interval_by_species.tsv"
 test -s "${LONGEST}"
