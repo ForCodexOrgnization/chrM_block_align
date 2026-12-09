@@ -105,7 +105,8 @@ def run(rank,fa,gffs,trnas,args):
             cr_records.append((k,raw))
             crqc.append((k,"aligned",size))
         cr_aligned=align(cr_records,msadir,"control_region_pad0",
-                         args.threads,args.mafft,incremental=True,
+                         args.threads,args.mafft,
+                         incremental=not getattr(args,"cr_one_shot",False),
                          batch_size=args.flank_batch_size)
         if cr_aligned["homosapiens"].replace("-","")!=cr_records[0][1]:
             raise ValueError("Human control-region block mismatch")
