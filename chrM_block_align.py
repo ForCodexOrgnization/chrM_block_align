@@ -206,7 +206,7 @@ def align(records,folder,name,threads,mafft,incremental=False,batch_size=100):
             seed = records[:batch_size]
             base = folder/(name+".step0.aln.fa")
             save_fasta(seed_in,seed)
-            mafft_call([mafft,"--retree","2","--maxiterate","0",
+            mafft_call([mafft,"--retree","2","--maxiterate","0","--threadit","0",
                         "--thread",str(threads),str(seed_in)],base)
             if not valid_checkpoint(base,len(seed)):
                 raise ValueError("Invalid seed alignment checkpoint: "+str(base))
@@ -219,7 +219,7 @@ def align(records,folder,name,threads,mafft,incremental=False,batch_size=100):
             adding = folder/(name+f".add{batch_idx}.fa")
             nxt = folder/(name+f".step{batch_idx}.aln.fa")
             save_fasta(adding,records[start:start+batch_size])
-            mafft_call([mafft,"--add",str(adding),"--thread",
+            mafft_call([mafft,"--add",str(adding),"--threadit","0","--thread",
                         str(threads),str(base)],nxt)
             # Never discard a good checkpoint unless its successor is validated.
             if not valid_checkpoint(nxt,min((batch_idx+1)*batch_size,len(records))):
@@ -233,7 +233,7 @@ def align(records,folder,name,threads,mafft,incremental=False,batch_size=100):
         base.replace(dest)
         seed_in.unlink(missing_ok=True)
     else:
-        mafft_call([mafft,"--retree","2","--maxiterate","0","--thread",str(threads),str(src)],dest)
+        mafft_call([mafft,"--retree","2","--maxiterate","0","--threadit","0","--thread",str(threads),str(src)],dest)
     rows=dict(fasta(dest))
     if (set(rows)!=set(expected)
             or len(set(map(len,rows.values())))!=1
