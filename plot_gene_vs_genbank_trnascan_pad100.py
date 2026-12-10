@@ -93,8 +93,10 @@ def main():
         new=new_scores(path,a.metric)
         gene=old[f"{rank}_ref_gene"].reindex(cat.index)
         orig=old[f"{rank}_rot_ref"].reindex(cat.index)
-        # Identical paired cohort for old and new panels.
-        paired=np.isfinite(gene.to_numpy()) & np.isfinite(orig.to_numpy()) & np.isfinite(new.to_numpy())
+        # New-only comparisons need gene/new scores; paired old/new figures use a shared three-way cohort.
+        paired=np.isfinite(gene.to_numpy()) & np.isfinite(new.to_numpy())
+        if not a.new_only:
+            paired &= np.isfinite(orig.to_numpy())
         c=cat.to_numpy()[paired]
         y=gene.to_numpy()[paired]
         if a.new_only:
