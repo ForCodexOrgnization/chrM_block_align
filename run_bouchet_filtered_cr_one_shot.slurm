@@ -46,3 +46,10 @@ fi
   --msa "${RDIR}/${RANK}_stitched_aln.fasta" \
   --coordinate-map "${RDIR}/human_coordinate_map.tsv" \
   --out-dir "${RDIR}/conservation"
+
+# Final conservation: mean of per-gene CI values at genuine human gene-core overlaps.
+# Preserve conservation/conservation_ci.csv as the original primary-block baseline.
+"${PYTHON}" calculate_overlap_aware_ci.py \
+  --rank-dir "${RDIR}" \
+  --human-fasta data/Humans_mtdna.fasta \
+  --human-genbank data/sequence.gb
