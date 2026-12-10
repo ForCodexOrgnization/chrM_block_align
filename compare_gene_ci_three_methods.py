@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Gene CI correlations: old chrM, previous GenBank pad100, Bouchet filtered v2 overlap mean.
+"""Gene CI correlations: old, previous GenBank pad100, Bouchet v2 original and overlap mean.
 
 Scores are joined per human position, using the same complete-case cohort
-across all three methods for each rank and metric. Both Pearson and Spearman
+across all four methods for each rank and metric. Both Pearson and Spearman
 are computed, with 10-rank line plots and detailed tables.
 """
 import argparse
@@ -16,9 +16,9 @@ import matplotlib.pyplot as plt
 
 RANKS = ("kingdom", "phylum", "subphylum", "superclass", "class",
          "superorder", "order", "suborder", "infraorder", "parvorder")
-METHODS = ("old", "genbank_pad100", "bouchet_filtered_v2")
-LABELS = ("Old whole-chrM", "Previous GenBank pad100", "Bouchet v2 (overlap mean)")
-COLORS = ("#2878B5", "#9570B3", "#D66C2F")
+METHODS = ("old", "genbank_pad100", "bouchet_v2_original", "bouchet_v2_mean")
+LABELS = ("Old whole-chrM", "Previous GenBank pad100", "Bouchet v2", "Bouchet v2 (overlap mean)")
+COLORS = ("#2878B5", "#9570B3", "#2E9C43", "#D66C2F")
 
 
 def load_rank_csv(root, rank, metric, ci_subdir="conservation"):
@@ -69,11 +69,11 @@ def plot_summary(summary, stat, metric, out):
         ax.plot(xs, values, marker="o", ms=5, lw=2, label=label, color=color)
     ax.set_xticks(xs, RANKS, rotation=30, ha="right")
     ax.set_ylabel("Pearson r with gene CI" if stat == "pearson_r" else "Spearman rho with gene CI")
-    ax.set_title(f"chrM CI vs gene CI — {metric}: old, GenBank pad100, Bouchet v2 mean")
+    ax.set_title(f"chrM CI vs gene CI — {metric}: old, GenBank pad100, Bouchet v2, Bouchet v2 mean")
     ax.grid(axis="y", alpha=0.25)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=3, frameon=False)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=4, frameon=False)
     fig.tight_layout()
-    stem = out / f"{metric}_{stat}_three_methods"
+    stem = out / f"{metric}_{stat}_four_methods"
     for extension in ("png", "pdf"):
         fig.savefig(stem.with_suffix("." + extension), dpi=200, bbox_inches="tight")
     plt.close(fig)
@@ -85,9 +85,7 @@ def main():
     ap.add_argument("--previous-root", default="block_results_genbank_mitos_v1/pad100",
                     help="Folder containing {rank}/conservation/conservation_ci.csv from prior GenBank pad100")
     ap.add_argument("--latest-root", default="block_results_genbank_trnascan_mitos_fallback_cr_bouchet_filtered_v2/pad100")
-    ap.add_argument("--latest-ci-subdir", default="overlap_aware_ci/mean",
-                    help="Final new CI: mean across overlapping gene cores; use conservation for original primary-block CI")
-    ap.add_argument("--out-dir", default="block_results_genbank_trnascan_mitos_fallback_cr_bouchet_filtered_v2/gene_ci_three_method_comparison")
+    ap.add_argument("--out-dir", default="block_results_genbank_trnascan_mitos_fallback_cr_bouchet_filtered_v2/gene_ci_four_method_comparison")
     args = ap.parse_args()
     baseline = read_baseline(args.annotation_csv)
     output = Path(args.out_dir)
@@ -101,11 +99,12 @@ def main():
                 "gene_ci": baseline[f"{rank}_ref_gene"].to_numpy(float),
                 "old": baseline[f"{rank}_rot_ref"].to_numpy(float),
                 "genbank_pad100": load_rank_csv(args.previous_root, rank, metric).to_numpy(float),
-                "bouchet_filtered_v2": load_rank_csv(args.latest_root, rank, metric, args.latest_ci_subdir).to_numpy(float),
+                "bouchet_v2_original": load_rank_csv(args.latest_root, rank, metric, "conservation").to_numpy(float),
+                "bouchet_v2_mean": load_rank_csv(args.latest_root, rank, metric, "overlap_aware_ci/mean").to_numpy(float),
             })
             # Shared cohort ensures methodological comparisons are not affected
             # by different missingness across methods.
-            shared = table.dropna(subset=["gene_ci", *METHODS]).copy()
+            shared = table.replace([np.inf, -np.inf], np.nan).dropna(subset=["gene_ci", *METHODS]).copy()
             paired_records.append(shared.assign(rank=rank, metric=metric))
             for method in METHODS:
                 x = shared["gene_ci"]
@@ -126,6 +125,7 @@ def main():
             plot_summary(summary, stat, metric, output)
     print(summary[["metric","rank","method","n_positions","pearson_r","spearman_rho"]].to_string(index=False))
     print(f"Saved: {output}")
+    print("All four methods are compared on identical human positions per rank and metric.")
 
 
 if __name__ == "__main__":
